@@ -1,0 +1,723 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#0072BC">
+  <title>CIGA | Prueba sin internet</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icono.svg" type="image/svg+xml">
+  <style>
+    :root {
+      --azul: #0072BC; --azul-oscuro: #005A96; --fondo: #F3F6F9; --blanco: #FFFFFF;
+      --texto: #17212B; --texto2: #475467; --borde: #D0DCE8;
+      --exito: #16834A; --adv: #E5A000; --error: #C0392B;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: Arial, Helvetica, sans-serif; font-size: 14px; background: var(--fondo); color: var(--texto); }
+    .barra { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 10px; padding: 12px 14px; background: var(--azul); color: #fff; }
+    .barra strong { font-size: 18px; letter-spacing: 1px; }
+    .barra span.titulo { flex: 1; font-size: 13px; }
+    .chip { padding: 5px 10px; border-radius: 99px; font-size: 12px; font-weight: 700; background: #fff; }
+    .chip.online { color: var(--exito); }
+    .chip.offline { color: var(--error); }
+    main { max-width: 640px; margin: 0 auto; padding: 12px; }
+    .tarjeta { background: var(--blanco); border: 1px solid var(--borde); border-radius: 10px; padding: 14px; margin-bottom: 12px; }
+    h2 { margin: 0 0 10px; font-size: 16px; color: var(--azul-oscuro); }
+    label { display: block; margin: 8px 0; font-size: 12px; font-weight: 700; color: var(--texto2); }
+    input { display: block; width: 100%; height: 48px; margin-top: 4px; padding: 0 12px; border: 1.5px solid var(--borde); border-radius: 8px; font-size: 17px; color: var(--texto); background: #fff; }
+    input:focus { outline: none; border-color: var(--azul); box-shadow: 0 0 0 3px rgba(0,114,188,.15); }
+    .fila { display: flex; gap: 8px; }
+    .fila input { flex: 1; }
+    button { min-height: 48px; padding: 0 16px; margin-top: 8px; border: 0; border-radius: 8px; background: var(--azul); color: #fff; font-size: 15px; font-weight: 700; cursor: pointer; }
+    button:active { background: var(--azul-oscuro); }
+    button:disabled { opacity: .55; }
+    button.sec { background: #EAF4FB; color: var(--azul-oscuro); border: 1px solid var(--borde); }
+    button.peligro { background: #fff; color: var(--error); border: 1px solid var(--error); }
+    button.grande { width: 100%; min-height: 58px; font-size: 18px; }
+    .fila button { margin-top: 4px; min-width: 58px; font-size: 22px; }
+    .info { min-height: 20px; margin-top: 6px; padding: 0; font-size: 13px; line-height: 1.4; }
+    .info.ok { padding: 10px 12px; border-radius: 8px; background: #E8F5EE; color: var(--exito); }
+    .info.adv { padding: 10px 12px; border-radius: 8px; background: #FFF6DB; color: #7A5600; border: 1px solid #F0D28A; }
+    .kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .kpis div { padding: 10px; border: 1px solid var(--borde); border-radius: 8px; text-align: center; font-size: 12px; color: var(--texto2); }
+    .kpis span { display: block; font-size: 26px; font-weight: 800; color: var(--texto); }
+    .nota { margin: 10px 0 0; font-size: 13px; color: var(--texto2); }
+    .lista { list-style: none; margin: 0; padding: 0; }
+    .lista li { padding: 9px 0; border-bottom: 1px solid #EEF2F6; font-size: 13px; }
+    .lista li:last-child { border-bottom: 0; }
+    .estado { display: inline-block; padding: 2px 8px; margin-left: 6px; border-radius: 99px; font-size: 11px; font-weight: 700; }
+    .estado.PENDIENTE { background: #FFF6DB; color: #7A5600; }
+    .estado.CONFIRMADO { background: #E8F5EE; color: var(--exito); }
+    .estado.ERROR { background: #FDECEA; color: var(--error); }
+    .sub { color: var(--texto2); font-size: 12px; }
+    pre { margin: 0; white-space: pre-wrap; font-size: 12px; color: var(--texto2); }
+    .modal { position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; padding: 14px; background: rgba(23,33,43,.75); }
+    .modal[hidden] { display: none; }
+    .modal-caja { width: min(520px, 100%); padding: 12px; border-radius: 12px; background: #fff; text-align: center; }
+    video { width: 100%; max-height: 60vh; border-radius: 8px; background: #000; object-fit: cover; }
+    .toast { position: fixed; left: 50%; bottom: 18px; z-index: 30; transform: translateX(-50%); max-width: calc(100% - 24px); padding: 12px 16px; border-radius: 8px; background: var(--texto); color: #fff; font-size: 14px; }
+    .toast[hidden] { display: none; }
+  </style>
+</head>
+<body>
+
+  <header class="barra">
+    <strong>CIGA</strong>
+    <span class="titulo">Prueba de captura sin internet</span>
+    <span id="estadoRed" class="chip">…</span>
+  </header>
+
+  <main>
+
+    <section class="tarjeta">
+      <h2>1. Configuración</h2>
+      <label>URL de Apps Script (termina en /exec)
+        <input id="cfgUrl" type="url" autocomplete="off" placeholder="https://script.google.com/macros/s/.../exec">
+      </label>
+      <label>Clave de prueba
+        <input id="cfgClave" type="password" autocomplete="off">
+      </label>
+      <label>Nombre del auxiliar (solo para la prueba)
+        <input id="cfgUsuario" type="text" autocomplete="off">
+      </label>
+      <button id="btnGuardarCfg" type="button">Guardar configuración</button>
+      <button id="btnProbar" type="button" class="sec">Probar conexión</button>
+    </section>
+
+    <section class="tarjeta">
+      <h2>2. Preparación (con internet)</h2>
+      <p class="nota" style="margin-top:0">
+        Materiales guardados en el celular: <strong id="totalMateriales">0</strong><br>
+        Última descarga: <span id="fechaMateriales">—</span>
+      </p>
+      <button id="btnDescargar" type="button">Descargar materiales</button>
+    </section>
+
+    <section class="tarjeta">
+      <h2>3. Captura</h2>
+      <label>Código de barras
+        <div class="fila">
+          <input id="codigo" type="text" autocomplete="off" autocapitalize="off" spellcheck="false"
+                 placeholder="Pistola, cámara o digitado" enterkeyhint="next">
+          <button id="btnCamara" type="button" aria-label="Escanear con la cámara">📷</button>
+        </div>
+      </label>
+      <div id="infoMaterial" class="info" role="status" aria-live="polite"></div>
+      <label>Cantidad
+        <input id="cantidad" type="number" inputmode="numeric" min="1" step="1" value="1" enterkeyhint="done">
+      </label>
+      <button id="btnGuardar" type="button" class="grande">GUARDAR CAPTURA</button>
+    </section>
+
+    <section class="tarjeta">
+      <h2>4. Sincronización</h2>
+      <div class="kpis">
+        <div><span id="kPend">0</span>Pendientes</div>
+        <div><span id="kConf">0</span>Confirmadas</div>
+        <div><span id="kErr">0</span>Con error</div>
+      </div>
+      <p id="msgSync" class="nota">—</p>
+      <button id="btnSync" type="button">Sincronizar ahora</button>
+      <button id="btnDuplicados" type="button" class="sec">Prueba de duplicados</button>
+      <button id="btnLimpiar" type="button" class="peligro">Borrar confirmadas del celular</button>
+    </section>
+
+    <section class="tarjeta">
+      <h2>Últimas capturas</h2>
+      <ul id="lista" class="lista"></ul>
+    </section>
+
+    <section class="tarjeta">
+      <h2>Diagnóstico</h2>
+      <pre id="diag">Cargando…</pre>
+    </section>
+
+  </main>
+
+  <div id="camModal" class="modal" hidden>
+    <div class="modal-caja">
+      <video id="video" playsinline muted></video>
+      <p id="camMsg" class="nota">Apunte la cámara al código de barras…</p>
+      <button id="btnCerrarCam" type="button" class="sec">Cerrar cámara</button>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <script>
+  'use strict';
+
+  const VERSION_APP = 'prueba-1.0';
+  const MENSAJE_NO_ENCONTRADO = 'Validar el material, no está en la base de datos.';
+  const LS = {
+    url: 'ciga_url', clave: 'ciga_clave', usuario: 'ciga_usuario',
+    fechaMat: 'ciga_fecha_materiales', dispositivo: 'ciga_dispositivo'
+  };
+  const $ = id => document.getElementById(id);
+
+  // ==========================================================
+  // INDEXEDDB: almacenamiento local del celular
+  // ==========================================================
+
+  let dbPromesa = null;
+
+  function abrirDB() {
+    if (dbPromesa) return dbPromesa;
+    dbPromesa = new Promise((resolver, rechazar) => {
+      const solicitud = indexedDB.open('ciga_prueba', 1);
+      solicitud.onupgradeneeded = () => {
+        const db = solicitud.result;
+        if (!db.objectStoreNames.contains('capturas')) {
+          db.createObjectStore('capturas', { keyPath: 'id' }).createIndex('estado', 'estado');
+        }
+        if (!db.objectStoreNames.contains('materiales')) {
+          db.createObjectStore('materiales', { keyPath: 'codigo' });
+        }
+      };
+      solicitud.onsuccess = () => resolver(solicitud.result);
+      solicitud.onerror = () => rechazar(solicitud.error);
+    });
+    return dbPromesa;
+  }
+
+  async function idbGet(almacen, clave) {
+    const db = await abrirDB();
+    return new Promise((resolver, rechazar) => {
+      const s = db.transaction(almacen, 'readonly').objectStore(almacen).get(clave);
+      s.onsuccess = () => resolver(s.result);
+      s.onerror = () => rechazar(s.error);
+    });
+  }
+
+  async function idbGetAll(almacen) {
+    const db = await abrirDB();
+    return new Promise((resolver, rechazar) => {
+      const s = db.transaction(almacen, 'readonly').objectStore(almacen).getAll();
+      s.onsuccess = () => resolver(s.result || []);
+      s.onerror = () => rechazar(s.error);
+    });
+  }
+
+  async function idbPutVarios(almacen, valores, limpiarAntes) {
+    const db = await abrirDB();
+    return new Promise((resolver, rechazar) => {
+      const t = db.transaction(almacen, 'readwrite');
+      const s = t.objectStore(almacen);
+      if (limpiarAntes) s.clear();
+      valores.forEach(v => s.put(v));
+      t.oncomplete = () => resolver();
+      t.onerror = () => rechazar(t.error);
+      t.onabort = () => rechazar(t.error);
+    });
+  }
+
+  async function idbBorrarVarios(almacen, claves) {
+    const db = await abrirDB();
+    return new Promise((resolver, rechazar) => {
+      const t = db.transaction(almacen, 'readwrite');
+      const s = t.objectStore(almacen);
+      claves.forEach(k => s.delete(k));
+      t.oncomplete = () => resolver();
+      t.onerror = () => rechazar(t.error);
+    });
+  }
+
+  // ==========================================================
+  // UTILIDADES
+  // ==========================================================
+
+  let temporizadorToast;
+  function aviso(texto) {
+    const t = $('toast');
+    t.textContent = texto;
+    t.hidden = false;
+    clearTimeout(temporizadorToast);
+    temporizadorToast = setTimeout(() => { t.hidden = true; }, 3200);
+  }
+
+  function msgSync(texto) { $('msgSync').textContent = texto; }
+
+  // Las pistolas pueden enviar caracteres de control; se eliminan.
+  function limpiarCodigo(valor) {
+    return String(valor == null ? '' : valor).replace(/[\x00-\x1F\x7F]/g, '').trim();
+  }
+
+  function config() {
+    return {
+      url: (localStorage.getItem(LS.url) || '').trim(),
+      clave: localStorage.getItem(LS.clave) || '',
+      usuario: localStorage.getItem(LS.usuario) || ''
+    };
+  }
+
+  function idDispositivo() {
+    let id = localStorage.getItem(LS.dispositivo);
+    if (!id) {
+      id = 'CEL-' + crypto.randomUUID().slice(0, 8).toUpperCase();
+      localStorage.setItem(LS.dispositivo, id);
+    }
+    return id;
+  }
+
+  function formatoFecha(iso) {
+    if (!iso) return '—';
+    const d = new Date(iso);
+    return isNaN(d) ? iso : d.toLocaleString('es-CO');
+  }
+
+  async function fetchConTiempo(url, opciones, ms) {
+    const control = new AbortController();
+    const t = setTimeout(() => control.abort(), ms || 30000);
+    try {
+      return await fetch(url, Object.assign({ redirect: 'follow', signal: control.signal }, opciones || {}));
+    } finally {
+      clearTimeout(t);
+    }
+  }
+
+  function actualizarRed() {
+    const chip = $('estadoRed');
+    chip.textContent = navigator.onLine ? 'En línea' : 'Sin conexión';
+    chip.className = 'chip ' + (navigator.onLine ? 'online' : 'offline');
+  }
+
+  // ==========================================================
+  // CONFIGURACIÓN Y CONEXIÓN
+  // ==========================================================
+
+  function cargarConfiguracion() {
+    const c = config();
+    $('cfgUrl').value = c.url;
+    $('cfgClave').value = c.clave;
+    $('cfgUsuario').value = c.usuario;
+  }
+
+  $('btnGuardarCfg').addEventListener('click', () => {
+    const url = $('cfgUrl').value.trim();
+    if (!/^https:\/\/script\.google\.com\/.+\/exec$/.test(url)) {
+      return aviso('La URL debe empezar por https://script.google.com y terminar en /exec');
+    }
+    localStorage.setItem(LS.url, url);
+    localStorage.setItem(LS.clave, $('cfgClave').value);
+    localStorage.setItem(LS.usuario, $('cfgUsuario').value.trim());
+    aviso('Configuración guardada en este celular.');
+  });
+
+  $('btnProbar').addEventListener('click', async () => {
+    const c = config();
+    if (!c.url) return aviso('Primero guarde la configuración.');
+    const inicio = performance.now();
+    try {
+      const resp = await fetchConTiempo(c.url, { method: 'GET' }, 20000);
+      const datos = await resp.json();
+      const ms = Math.round(performance.now() - inicio);
+      aviso((datos.mensaje || 'Respuesta recibida') + ' · ' + ms + ' ms');
+    } catch (err) {
+      aviso('No hubo respuesta del servidor: ' + err.message);
+    }
+  });
+
+  // ==========================================================
+  // PREPARACIÓN: descargar materiales al celular
+  // ==========================================================
+
+  $('btnDescargar').addEventListener('click', async () => {
+    const c = config();
+    if (!c.url || !c.clave) return aviso('Primero guarde la URL y la clave.');
+    if (!navigator.onLine) return aviso('Se necesita internet para descargar los materiales.');
+
+    const boton = $('btnDescargar');
+    boton.disabled = true;
+    boton.textContent = 'Descargando…';
+    try {
+      const url = c.url + '?accion=materiales&clave=' + encodeURIComponent(c.clave);
+      const resp = await fetchConTiempo(url, { method: 'GET' }, 30000);
+      const datos = await resp.json();
+      if (!datos.ok) throw new Error(datos.error || 'Respuesta no válida');
+      const lista = (datos.materiales || []).map(m => ({
+        codigo: limpiarCodigo(m.codigo), material: m.material || '', descripcion: m.descripcion || ''
+      })).filter(m => m.codigo);
+      await idbPutVarios('materiales', lista, true);
+      localStorage.setItem(LS.fechaMat, new Date().toISOString());
+      aviso(lista.length + ' materiales guardados en el celular.');
+    } catch (err) {
+      aviso('No se pudieron descargar los materiales: ' + err.message);
+    } finally {
+      boton.disabled = false;
+      boton.textContent = 'Descargar materiales';
+      refrescar();
+    }
+  });
+
+  // ==========================================================
+  // CAPTURA
+  // ==========================================================
+
+  async function mostrarMaterial(codigoCrudo) {
+    const codigo = limpiarCodigo(codigoCrudo);
+    const info = $('infoMaterial');
+    if (!codigo) { info.className = 'info'; info.textContent = ''; return null; }
+    const m = await idbGet('materiales', codigo);
+    if (m) {
+      info.className = 'info ok';
+      info.textContent = '✓ ' + m.material + ' — ' + m.descripcion;
+    } else {
+      // Advertencia que NO bloquea la captura.
+      info.className = 'info adv';
+      info.textContent = '⚠ ' + MENSAJE_NO_ENCONTRADO + ' Código: ' + codigo + '. Puede continuar.';
+    }
+    return m || null;
+  }
+
+  // Pistola lectora: escribe el código y envía Enter.
+  $('codigo').addEventListener('keydown', async evento => {
+    if (evento.key !== 'Enter') return;
+    evento.preventDefault();
+    if (!limpiarCodigo($('codigo').value)) return;
+    await mostrarMaterial($('codigo').value);
+    $('cantidad').focus();
+    $('cantidad').select();
+  });
+
+  $('codigo').addEventListener('change', () => mostrarMaterial($('codigo').value));
+
+  $('cantidad').addEventListener('keydown', evento => {
+    if (evento.key === 'Enter') { evento.preventDefault(); guardarCaptura(); }
+  });
+
+  $('btnGuardar').addEventListener('click', guardarCaptura);
+
+  let guardando = false;
+
+  async function guardarCaptura() {
+    if (guardando) return;
+    const codigo = limpiarCodigo($('codigo').value);
+    const cantidad = Number($('cantidad').value);
+
+    if (!codigo) return aviso('Escanee o digite un código.');
+    if (!Number.isInteger(cantidad) || cantidad < 1) return aviso('La cantidad debe ser un número entero mayor que cero.');
+
+    guardando = true;
+    try {
+      const m = await idbGet('materiales', codigo);
+      const captura = {
+        id: crypto.randomUUID(),
+        codigo: codigo,
+        material: m ? m.material : '',
+        descripcion: m ? m.descripcion : '',
+        encontrado: !!m,
+        cantidad: cantidad,
+        fechaCelular: new Date().toISOString(),
+        usuario: config().usuario,
+        dispositivo: idDispositivo() + ' · ' + VERSION_APP,
+        estado: 'PENDIENTE',
+        intentos: 0,
+        ultimoError: '',
+        fechaConfirmacion: ''
+      };
+
+      // Regla: primero se guarda en el celular, después se intenta enviar.
+      await idbPutVarios('capturas', [captura], false);
+
+      aviso(navigator.onLine
+        ? 'Guardado en el celular. Enviando…'
+        : 'Guardado en el celular. Se enviará al volver la conexión.');
+
+      $('codigo').value = '';
+      $('cantidad').value = '1';
+      $('infoMaterial').className = 'info';
+      $('infoMaterial').textContent = '';
+      $('codigo').focus();
+
+      await refrescar();
+      sincronizar();
+    } catch (err) {
+      aviso('ERROR: no se pudo guardar en el celular: ' + err.message);
+    } finally {
+      guardando = false;
+    }
+  }
+
+  // ==========================================================
+  // CÁMARA (lector nativo del navegador, sin bibliotecas externas)
+  // ==========================================================
+
+  let flujo = null;
+  let detector = null;
+  let escaneando = false;
+
+  $('btnCamara').addEventListener('click', abrirCamara);
+  $('btnCerrarCam').addEventListener('click', cerrarCamara);
+
+  async function abrirCamara() {
+    if (!('BarcodeDetector' in window)) {
+      return aviso('Este navegador no tiene lector integrado. Use la pistola o digite el código.');
+    }
+    try {
+      const soportados = await BarcodeDetector.getSupportedFormats();
+      const deseados = ['ean_13', 'ean_8', 'code_128', 'code_39', 'upc_a', 'upc_e', 'itf', 'qr_code', 'data_matrix']
+        .filter(f => soportados.includes(f));
+      detector = new BarcodeDetector({ formats: deseados });
+
+      $('camModal').hidden = false;
+      flujo = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: 'environment' } },
+        audio: false
+      });
+      const video = $('video');
+      video.srcObject = flujo;
+      await video.play();
+      escaneando = true;
+      buscarCodigo();
+    } catch (err) {
+      cerrarCamara();
+      aviso('No fue posible abrir la cámara: ' + err.message);
+    }
+  }
+
+  async function buscarCodigo() {
+    if (!escaneando) return;
+    try {
+      const resultados = await detector.detect($('video'));
+      if (resultados.length) {
+        const valor = limpiarCodigo(resultados[0].rawValue);
+        if (navigator.vibrate) navigator.vibrate(120);
+        cerrarCamara();
+        $('codigo').value = valor;
+        await mostrarMaterial(valor);
+        $('cantidad').focus();
+        $('cantidad').select();
+        return;
+      }
+    } catch (err) {
+      // Fotograma no válido: se intenta con el siguiente.
+    }
+    setTimeout(buscarCodigo, 150);
+  }
+
+  function cerrarCamara() {
+    escaneando = false;
+    if (flujo) {
+      flujo.getTracks().forEach(t => t.stop());
+      flujo = null;
+    }
+    $('video').srcObject = null;
+    $('camModal').hidden = true;
+  }
+
+  // ==========================================================
+  // SINCRONIZACIÓN (cola con IDs únicos, sin duplicados)
+  // ==========================================================
+
+  let sincronizando = false;
+
+  async function sincronizar(opciones) {
+    opciones = opciones || {};
+    if (sincronizando) return;
+
+    const c = config();
+    if (!c.url || !c.clave) { msgSync('Configure la URL y la clave para sincronizar.'); return; }
+    if (!navigator.onLine) { msgSync('Sin conexión. Las capturas quedan guardadas en el celular.'); return; }
+
+    sincronizando = true;
+    let quedanMas = false;
+    let lote = [];
+
+    try {
+      const todas = await idbGetAll('capturas');
+
+      let candidatas;
+      if (opciones.reenviarConfirmadas) {
+        candidatas = todas.filter(x => x.estado === 'CONFIRMADO');
+      } else if (opciones.manual) {
+        candidatas = todas.filter(x => x.estado === 'PENDIENTE' || x.estado === 'ERROR');
+      } else {
+        candidatas = todas.filter(x => x.estado === 'PENDIENTE');
+      }
+
+      candidatas.sort((a, b) => a.fechaCelular.localeCompare(b.fechaCelular));
+      lote = candidatas.slice(0, 50);
+      quedanMas = candidatas.length > 50;
+
+      if (!lote.length) {
+        msgSync(opciones.reenviarConfirmadas ? 'No hay capturas confirmadas para reenviar.' : 'No hay capturas pendientes.');
+        return;
+      }
+
+      msgSync('Enviando ' + lote.length + ' capturas…');
+
+      const cuerpo = JSON.stringify({
+        clave: c.clave,
+        capturas: lote.map(x => ({
+          id: x.id, codigo: x.codigo, material: x.material, descripcion: x.descripcion,
+          encontrado: x.encontrado, cantidad: x.cantidad, fechaCelular: x.fechaCelular,
+          usuario: x.usuario, dispositivo: x.dispositivo, intento: (x.intentos || 0) + 1
+        }))
+      });
+
+      // text/plain evita la verificación previa (CORS) que Apps Script no responde.
+      const resp = await fetchConTiempo(c.url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: cuerpo
+      }, 45000);
+
+      const datos = await resp.json();
+      if (!datos.ok) throw new Error(datos.error || 'Respuesta no válida del servidor');
+
+      const confirmados = new Set(datos.confirmados || []);
+      const duplicados = new Set(datos.duplicados || []);
+      const rechazados = new Map((datos.rechazados || []).map(r => [r.id, r.motivo]));
+
+      if (!opciones.reenviarConfirmadas) {
+        lote.forEach(x => {
+          x.intentos = (x.intentos || 0) + 1;
+          if (confirmados.has(x.id) || duplicados.has(x.id)) {
+            // Un duplicado significa que el servidor ya la tenía: queda confirmada.
+            x.estado = 'CONFIRMADO';
+            x.fechaConfirmacion = datos.fechaServidor || new Date().toISOString();
+            x.ultimoError = '';
+          } else if (rechazados.has(x.id)) {
+            x.estado = 'ERROR';
+            x.ultimoError = rechazados.get(x.id);
+          }
+        });
+        await idbPutVarios('capturas', lote, false);
+      }
+
+      msgSync(
+        'Enviadas ' + lote.length + ': ' + confirmados.size + ' guardadas, ' +
+        duplicados.size + ' ya existían (no se duplicaron), ' + rechazados.size + ' rechazadas. ' +
+        formatoFecha(datos.fechaServidor)
+      );
+
+    } catch (err) {
+      // Las capturas siguen PENDIENTES en el celular; se reintentará.
+      if (lote.length && !opciones.reenviarConfirmadas) {
+        lote.forEach(x => {
+          x.intentos = (x.intentos || 0) + 1;
+          x.ultimoError = String(err.message || err);
+        });
+        await idbPutVarios('capturas', lote, false).catch(() => {});
+      }
+      msgSync('No se pudo sincronizar (' + (err.name === 'AbortError' ? 'tiempo agotado' : err.message) + '). Se reintentará.');
+    } finally {
+      sincronizando = false;
+      await refrescar();
+      if (quedanMas && !opciones.reenviarConfirmadas) setTimeout(() => sincronizar(), 800);
+    }
+  }
+
+  $('btnSync').addEventListener('click', () => sincronizar({ manual: true }));
+  $('btnDuplicados').addEventListener('click', () => sincronizar({ reenviarConfirmadas: true }));
+
+  $('btnLimpiar').addEventListener('click', async () => {
+    const confirmadas = (await idbGetAll('capturas')).filter(x => x.estado === 'CONFIRMADO');
+    if (!confirmadas.length) return aviso('No hay capturas confirmadas para borrar.');
+    if (!confirm('Se borrarán del celular ' + confirmadas.length + ' capturas YA confirmadas en la hoja. Las pendientes no se tocan. ¿Continuar?')) return;
+    await idbBorrarVarios('capturas', confirmadas.map(x => x.id));
+    aviso('Confirmadas borradas del celular.');
+    refrescar();
+  });
+
+  // ==========================================================
+  // PANTALLA
+  // ==========================================================
+
+  async function refrescar() {
+    const capturas = await idbGetAll('capturas');
+    const materiales = await idbGetAll('materiales');
+
+    $('kPend').textContent = capturas.filter(x => x.estado === 'PENDIENTE').length;
+    $('kConf').textContent = capturas.filter(x => x.estado === 'CONFIRMADO').length;
+    $('kErr').textContent = capturas.filter(x => x.estado === 'ERROR').length;
+    $('totalMateriales').textContent = materiales.length;
+    $('fechaMateriales').textContent = formatoFecha(localStorage.getItem(LS.fechaMat));
+
+    const lista = $('lista');
+    lista.innerHTML = '';
+    capturas
+      .sort((a, b) => b.fechaCelular.localeCompare(a.fechaCelular))
+      .slice(0, 20)
+      .forEach(x => {
+        const li = document.createElement('li');
+        const titulo = document.createElement('div');
+        titulo.textContent = x.codigo + ' × ' + x.cantidad + (x.encontrado ? ' · ' + x.material : ' · no identificado');
+        const estado = document.createElement('span');
+        estado.className = 'estado ' + x.estado;
+        estado.textContent = x.estado;
+        titulo.appendChild(estado);
+        const sub = document.createElement('div');
+        sub.className = 'sub';
+        sub.textContent = formatoFecha(x.fechaCelular) + ' · intentos: ' + (x.intentos || 0) +
+          (x.ultimoError ? ' · último error: ' + x.ultimoError : '');
+        li.appendChild(titulo);
+        li.appendChild(sub);
+        lista.appendChild(li);
+      });
+
+    if (!capturas.length) {
+      const li = document.createElement('li');
+      li.className = 'sub';
+      li.textContent = 'Aún no hay capturas en este celular.';
+      lista.appendChild(li);
+    }
+  }
+
+  async function diagnostico() {
+    const lineas = [];
+    lineas.push('Versión: ' + VERSION_APP);
+    lineas.push('Dispositivo: ' + idDispositivo());
+    lineas.push('Conexión: ' + (navigator.onLine ? 'en línea' : 'sin conexión'));
+    lineas.push('Lector integrado (BarcodeDetector): ' + ('BarcodeDetector' in window ? 'sí' : 'no'));
+    lineas.push('IndexedDB: ' + ('indexedDB' in window ? 'sí' : 'no'));
+
+    if ('serviceWorker' in navigator) {
+      const reg = await navigator.serviceWorker.getRegistration();
+      lineas.push('Modo sin internet (Service Worker): ' + (reg && reg.active ? 'activo' : 'instalándose…'));
+    } else {
+      lineas.push('Modo sin internet (Service Worker): no soportado');
+    }
+
+    if (navigator.storage && navigator.storage.persisted) {
+      const persistente = await navigator.storage.persisted();
+      lineas.push('Almacenamiento protegido contra borrado: ' + (persistente ? 'sí' : 'no'));
+    }
+    if (navigator.storage && navigator.storage.estimate) {
+      const e = await navigator.storage.estimate();
+      lineas.push('Espacio usado: ' + Math.round((e.usage || 0) / 1024) + ' KB');
+    }
+    $('diag').textContent = lineas.join('\n');
+  }
+
+  // ==========================================================
+  // INICIO
+  // ==========================================================
+
+  async function iniciar() {
+    actualizarRed();
+    cargarConfiguracion();
+
+    if ('serviceWorker' in navigator) {
+      try { await navigator.serviceWorker.register('sw.js'); } catch (err) { console.error(err); }
+    }
+    // Pide al navegador no borrar los datos locales cuando falte espacio.
+    if (navigator.storage && navigator.storage.persist) {
+      try { await navigator.storage.persist(); } catch (err) { /* sin acción */ }
+    }
+
+    await refrescar();
+    setTimeout(diagnostico, 1500);
+    $('codigo').focus();
+    sincronizar();
+  }
+
+  window.addEventListener('online', () => { actualizarRed(); sincronizar(); diagnostico(); });
+  window.addEventListener('offline', () => { actualizarRed(); diagnostico(); });
+  setInterval(() => { if (navigator.onLine) sincronizar(); }, 30000);
+
+  iniciar();
+  </script>
+</body>
+</html>
