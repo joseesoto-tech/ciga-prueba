@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CIGA | Diagnóstico</title>
+  <style>
+    *{box-sizing:border-box}
+    body{margin:0;font-family:Arial,Helvetica,sans-serif;background:#F3F6F9;color:#1F2937}
+    header{background:#0072BC;color:#fff;padding:14px 16px;font-size:18px;font-weight:800}
+    main{padding:14px;max-width:640px;margin:0 auto}
+    .item{background:#fff;border:1px solid #D9E1E8;border-radius:8px;padding:12px;margin-bottom:10px;display:flex;gap:10px;align-items:flex-start}
+    .icono{font-size:20px;width:26px;text-align:center;flex-shrink:0}
+    .titulo{font-weight:800}
+    .detalle{font-size:13px;color:#66727E;margin-top:3px;word-break:break-word}
+    button{width:100%;border:0;border-radius:8px;padding:14px;background:#0072BC;color:#fff;font-size:16px;font-weight:800;margin:6px 0}
+    input{width:100%;height:44px;border:1px solid #D9E1E8;border-radius:7px;padding:0 10px;font-size:14px}
+    #reader{width:100%;margin:8px 0;border-radius:8px;overflow:hidden;background:#101820}
+    #resumen{background:#fff7e6;border-radius:8px;padding:12px;font-size:14px;line-height:1.5;white-space:pre-wrap}
+  </style>
+</head>
+<body>
+  <header>Diagnóstico de celular · CIGA</header>
+  <main>
+    <div id="lista"></div>
+
+    <button id="btnCamara" type="button">Probar cámara en vivo y lector</button>
+    <div id="reader"></div>
+
+    <div class="item" style="display:block">
+      <div class="titulo">Conexión con Apps Script (opcional)</div>
+      <div class="detalle">Pega la URL /exec de una implementación de prueba publicada con acceso "Cualquier usuario".</div>
+      <input id="urlScript" type="url" placeholder="https://script.google.com/macros/s/.../exec">
+      <button id="btnScript" type="button">Probar conexión</button>
+    </div>
+
+    <button id="btnCopiar" type="button">Copiar resultados</button>
+    <div id="resumen"></div>
+  </main>
+
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <script>
+    const resultados = {};
+    const $ = (id) => document.getElementById(id);
+
+    function marcar(clave, titulo, estado, detalle) {
+      resultados[clave] = { titulo, estado, detalle: detalle || '' };
+      const lista = $('lista');
+      lista.innerHTML = '';
+      Object.values(resultados).forEach(r => {
+        const div = document.createElement('div');
+        div.className = 'item';
+        const icono = r.estado === true ? '✅' : r.estado === false ? '❌' : '⏳';
+        div.innerHTML = '<div class="icono">' + icono + '</div><div><div class="titulo"></div><div class="detalle"></div></div>';
+        div.querySelector('.titulo').textContent = r.titulo;
+        div.querySelector('.detalle').textContent = r.detalle;
+        lista.appendChild(div);
+      });
+      $('resumen').textContent = Object.values(resultados)
+        .map(r => (r.estado === true ? 'OK' : r.estado === false ? 'FALLA' : 'PENDIENTE') + ' - ' + r.titulo + (r.detalle ? ' (' + r.detalle + ')' : ''))
+        .join('\n') + '\n\n' + navigator.userAgent;
+    }
+
+    // 1. La página abrió: GitHub Pages no está bloqueado en esta red.
+    marcar('pagina', 'GitHub Pages accesible', true, 'Red: ' + (navigator.connection ? navigator.connection.effectiveType : 'desconocida') + ' · prueba también con WiFi y con datos');
+
+    // 2. Librería de escaneo (unpkg.com)
+    marcar('libreria', 'Librería de escaneo (unpkg.com)', !!window.Html5Qrcode, window.Html5Qrcode ? '' : 'unpkg.com bloqueado: habría que subir la librería al mismo GitHub');
+
+    // 3. Lector nativo de códigos de barras de Chrome
+    (async function() {
+      if (!('BarcodeDetector' in window)) {
+        marcar('nativo', 'Lector nativo de Chrome (BarcodeDetector)', false, 'No disponible; se usará el lector de la librería (más lento)');
+        return;
+      }
+      try {
+        const formatos = await BarcodeDetector.getSupportedFormats();
+        marcar('nativo', 'Lector nativo de Chrome (BarcodeDetector)', true, formatos.join(', '));
+      } catch (e) {
+        marcar('nativo', 'Lector nativo de Chrome (BarcodeDetector)', false, String(e));
+      }
+    })();
+
+    // 4. Almacenamiento local (para la cola sin internet)
+    (function() {
+      try {
+        localStorage.setItem('ciga_test', '1');
+        localStorage.removeItem('ciga_test');
+        marcar('local', 'Almacenamiento local', true);
+      } catch (e) {
+        marcar('local', 'Almacenamiento local', false, String(e));
+      }
+    })();
+    marcar('idb', 'Base local IndexedDB', 'indexedDB' in window);
+
+    // 5. Service Worker (abrir sin internet / instalar como app)
+    if ('serviceWorker' in navigator) {
+      marcar('sw', 'Soporte para funcionar sin internet (Service Worker)', window.isSecureContext, window.isSecureContext ? 'Soportado' : 'Requiere HTTPS');
+    } else {
+      marcar('sw', 'Soporte para funcionar sin internet (Service Worker)', false, 'No soportado o bloqueado por política');
+    }
+
+    // 6. Cámara en vivo
+    marcar('camara', 'Cámara en vivo', null, 'Toca "Probar cámara en vivo"');
+    let lector = null;
+    $('btnCamara').addEventListener('click', async () => {
+      if (!window.Html5Qrcode) return marcar('camara', 'Cámara en vivo', false, 'Sin librería');
+      try {
+        lector = lector || new Html5Qrcode('reader', { verbose: false, experimentalFeatures: { useBarCodeDetectorIfSupported: true } });
+        const inicio = performance.now();
+        await lector.start({ facingMode: 'environment' }, { fps: 12, qrbox: { width: 280, height: 140 } },
+          async (codigo) => {
+            const seg = ((performance.now() - inicio) / 1000).toFixed(1);
+            marcar('lectura', 'Lectura de código', true, codigo + ' · ' + seg + ' s desde que abrió la cámara');
+            if (navigator.vibrate) navigator.vibrate(120);
+            try { await lector.stop(); } catch (e) {}
+          }, () => {});
+        marcar('camara', 'Cámara en vivo', true, 'Apunta a un código de una cubeta');
+        marcar('lectura', 'Lectura de código', null, 'Esperando código…');
+      } catch (e) {
+        marcar('camara', 'Cámara en vivo', false, (e && e.name ? e.name + ': ' : '') + (e && e.message ? e.message : String(e)));
+      }
+    });
+
+    // 7. Conexión con Apps Script
+    marcar('script', 'Conexión con Apps Script', null, 'Opcional: pega una URL /exec de prueba');
+    $('btnScript').addEventListener('click', async () => {
+      const url = $('urlScript').value.trim();
+      if (!url) return;
+      try {
+        const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ accion: 'ping' }) });
+        const texto = await r.text();
+        marcar('script', 'Conexión con Apps Script', r.ok, 'HTTP ' + r.status + ' · ' + texto.slice(0, 120));
+      } catch (e) {
+        marcar('script', 'Conexión con Apps Script', false, String(e) + ' · Revisa que el acceso sea "Cualquier usuario"');
+      }
+    });
+
+    $('btnCopiar').addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText($('resumen').textContent); alert('Resultados copiados'); }
+      catch (e) { alert('No se pudo copiar; toma captura de pantalla.'); }
+    });
+  </script>
+</body>
+</html>
