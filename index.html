@@ -27,13 +27,6 @@
     <button id="btnCamara" type="button">Probar cámara en vivo y lector</button>
     <div id="reader"></div>
 
-    <div class="item" style="display:block">
-      <div class="titulo">Conexión con Apps Script (opcional)</div>
-      <div class="detalle">Pega la URL /exec de una implementación de prueba publicada con acceso "Cualquier usuario".</div>
-      <input id="urlScript" type="url" placeholder="https://script.google.com/macros/s/.../exec">
-      <button id="btnScript" type="button">Probar conexión</button>
-    </div>
-
     <button id="btnCopiar" type="button">Copiar resultados</button>
     <div id="resumen"></div>
   </main>
@@ -113,6 +106,7 @@
             const seg = ((performance.now() - inicio) / 1000).toFixed(1);
             marcar('lectura', 'Lectura de código', true, codigo + ' · ' + seg + ' s desde que abrió la cámara');
             if (navigator.vibrate) navigator.vibrate(120);
+            enviarACiga(codigo);
             try { await lector.stop(); } catch (e) {}
           }, () => {});
         marcar('camara', 'Cámara en vivo', true, 'Apunta a un código de una cubeta');
@@ -122,17 +116,38 @@
       }
     });
 
-    // 7. Conexión con Apps Script
-    marcar('script', 'Conexión con Apps Script', null, 'Opcional: pega una URL /exec de prueba');
-    $('btnScript').addEventListener('click', async () => {
-      const url = $('urlScript').value.trim();
-      if (!url) return;
-      try {
-        const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ accion: 'ping' }) });
-        const texto = await r.text();
-        marcar('script', 'Conexión con Apps Script', r.ok, 'HTTP ' + r.status + ' · ' + texto.slice(0, 120));
-      } catch (e) {
-        marcar('script', 'Conexión con Apps Script', false, String(e) + ' · Revisa que el acceso sea "Cualquier usuario"');
+    // 7. Puente con CIGA (pestaña de Apps Script que abrió esta página)
+    const origenParam = new URLSearchParams(location.search).get('origen') || '';
+    let origenCiga = null;
+    try {
+      const u = new URL(origenParam);
+      if (u.protocol === 'https:' && u.hostname.endsWith('.googleusercontent.com')) origenCiga = u.origin;
+    } catch (e) {}
+
+    if (!origenParam) {
+      marcar('puente', 'Comunicación con CIGA', null, 'Para esta prueba abre la página desde el proyecto de prueba de Apps Script');
+    } else if (!window.opener || !origenCiga) {
+      marcar('puente', 'Comunicación con CIGA', false, 'Sin conexión con la pestaña que la abrió (opener=' + !!window.opener + ', origen=' + origenParam + ')');
+    } else {
+      marcar('puente', 'Comunicación con CIGA', null, 'Esperando respuesta…');
+      window.opener.postMessage({ tipo: 'CIGA_HOLA' }, origenCiga);
+    }
+
+    function enviarACiga(codigo) {
+      if (window.opener && origenCiga) {
+        marcar('guardado', 'Guardado en Google (vía CIGA)', null, 'Enviando ' + codigo + '…');
+        window.opener.postMessage({ tipo: 'CIGA_CAPTURA', codigo: codigo, enviado: Date.now() }, origenCiga);
+      }
+    }
+
+    window.addEventListener('message', (e) => {
+      if (!origenCiga || e.origin !== origenCiga) return;
+      const d = e.data || {};
+      if (d.tipo === 'CIGA_LISTO') marcar('puente', 'Comunicación con CIGA', true, 'CIGA respondió');
+      if (d.tipo === 'CIGA_ECO') {
+        const seg = ((Date.now() - d.enviado) / 1000).toFixed(1);
+        if (d.ok) marcar('guardado', 'Guardado en Google (vía CIGA)', true, 'Servidor respondió en ' + seg + ' s · usuario ' + (d.usuario || '?'));
+        else marcar('guardado', 'Guardado en Google (vía CIGA)', false, d.error || 'Error');
       }
     });
 
