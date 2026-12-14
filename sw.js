@@ -3,7 +3,7 @@
  * Service Worker: guarda la aplicación en el celular para que abra sin conexión.
  * Para publicar una versión nueva, cambie el número de CACHE (v1 → v2).
  */
-const CACHE = 'ciga-prueba-v3';
+const CACHE = 'ciga-prueba-v4';
 const ARCHIVOS = ['./', './index.html', './manifest.json', './icono.svg'];
 
 self.addEventListener('install', evento => {
