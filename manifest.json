@@ -1,0 +1,17 @@
+{
+  "name": "CIGA Prueba sin internet",
+  "short_name": "CIGA Prueba",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#F3F6F9",
+  "theme_color": "#0072BC",
+  "icons": [
+    {
+      "src": "icono.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
