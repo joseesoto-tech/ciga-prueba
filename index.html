@@ -132,6 +132,8 @@
     <section class="tarjeta">
       <h2>Diagnóstico</h2>
       <pre id="diag">Cargando…</pre>
+      <h2 style="margin-top:14px">Registro del puente</h2>
+      <pre id="registroPuente">—</pre>
     </section>
 
   </main>
@@ -149,7 +151,7 @@
   <script>
   'use strict';
 
-  const VERSION_APP = 'prueba-2.0-puente';
+  const VERSION_APP = 'prueba-2.1-diagnostico';
   const MENSAJE_NO_ENCONTRADO = 'Validar el material, no está en la base de datos.';
   const LS = {
     url: 'ciga_url_puente', usuario: 'ciga_usuario',
@@ -316,8 +318,22 @@
     mostrarEstadoPuente('desconectado' + (motivo ? ' (' + motivo + ')' : ''));
   }
 
+  // Registro visible en pantalla para diagnosticar la conexión.
+  const lineasRegistro = [];
+  function registrar(texto) {
+    const hora = new Date().toLocaleTimeString('es-CO');
+    lineasRegistro.unshift(hora + '  ' + texto);
+    lineasRegistro.length = Math.min(lineasRegistro.length, 20);
+    $('registroPuente').textContent = lineasRegistro.join('\n');
+  }
+
   window.addEventListener('message', evento => {
-    if (!ORIGEN_PUENTE.test(evento.origin)) return;
+    const tipoMsg = (evento.data && evento.data.tipo) ? evento.data.tipo : '(sin tipo)';
+    if (tipoMsg !== 'CIGA_RESPUESTA') registrar('Mensaje recibido de ' + evento.origin + ' · ' + tipoMsg);
+    if (!ORIGEN_PUENTE.test(evento.origin)) {
+      if (String(tipoMsg).indexOf('CIGA_') === 0) registrar('⚠ Origen no reconocido; mensaje ignorado.');
+      return;
+    }
     const msg = evento.data || {};
 
     if (msg.tipo === 'CIGA_LISTO') {
@@ -326,6 +342,7 @@
       puente.ventana = evento.source;
       puente.origen = evento.origin;
       puente.listo = true;
+      registrar('✔ Puente enlazado (' + puente.modo + '). Consultando la cuenta…');
       clearTimeout(esperaConexion);
       try { puente.ventana.postMessage({ tipo: 'CIGA_HOLA' }, puente.origen); } catch (e) { /* sin acción */ }
       mostrarEstadoPuente('conectado (' + puente.modo + ')');
@@ -333,11 +350,15 @@
       llamarPuente('CIGA_ESTADO', {}, 20000)
         .then(r => {
           puente.cuenta = r.cuenta || '';
+          registrar('✔ Servidor respondió. Cuenta: ' + puente.cuenta);
           mostrarEstadoPuente('conectado (' + puente.modo + ') · ' + puente.cuenta);
           diagnostico();
           sincronizar();
         })
-        .catch(err => mostrarEstadoPuente('conectado, pero el servidor respondió: ' + err.message));
+        .catch(err => {
+          mostrarEstadoPuente('conectado, pero el servidor respondió: ' + err.message);
+          registrar('✖ El servidor respondió con error: ' + err.message);
+        });
       return;
     }
 
@@ -386,6 +407,7 @@
     mostrarEstadoPuente('conectando en ' + puente.modo + '…');
 
     if (modo === 'pestana') {
+      registrar('Abriendo el puente en otra pestaña…');
       pestanaPuente = window.open(c.url, 'ciga_puente');
       if (!pestanaPuente) {
         mostrarEstadoPuente('el navegador bloqueó la pestaña');
@@ -397,6 +419,8 @@
       marcoPuente.src = c.url;
       marcoPuente.title = 'Puente CIGA';
       marcoPuente.style.cssText = 'position:absolute;width:1px;height:1px;border:0;opacity:0;left:-9999px;';
+      registrar('Abriendo el puente en segundo plano…');
+      marcoPuente.addEventListener('load', () => registrar('El marco del puente terminó de cargar (falta el aviso CIGA_LISTO).'));
       document.body.appendChild(marcoPuente);
     }
 
@@ -404,6 +428,7 @@
     esperaConexion = setTimeout(() => {
       if (puente.listo) return;
       mostrarEstadoPuente('no conectó en ' + puente.modo);
+      registrar('✖ En 20 s no llegó el aviso CIGA_LISTO del puente (' + puente.modo + ').');
       msgSync(modo === 'pestana'
         ? 'El puente no respondió. Revise que la pestaña del puente cargó y que la cuenta es de Alpina.'
         : 'El puente en segundo plano no conectó. Pruebe «Conectar con pestaña».');
