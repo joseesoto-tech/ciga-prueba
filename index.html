@@ -58,6 +58,19 @@
     video { width: 100%; max-height: 60vh; border-radius: 8px; background: #000; object-fit: cover; }
     .toast { position: fixed; left: 50%; bottom: 18px; z-index: 30; transform: translateX(-50%); max-width: calc(100% - 24px); padding: 12px 16px; border-radius: 8px; background: var(--texto); color: #fff; font-size: 14px; }
     .toast[hidden] { display: none; }
+    .semaforo { padding: 18px 14px; border-radius: 12px; text-align: center; font-size: 20px; font-weight: 800; line-height: 1.3; }
+    .semaforo small { display: block; margin-top: 6px; font-size: 14px; font-weight: 600; line-height: 1.45; }
+    .semaforo.gris { background: #EEF2F6; color: var(--texto2); }
+    .semaforo.verde { background: #E3F4EA; color: var(--exito); border: 2px solid var(--exito); }
+    .semaforo.rojo { background: #FDECEA; color: var(--error); border: 2px solid var(--error); }
+    .semaforo.amarillo { background: #FFF6DB; color: #7A5600; border: 2px solid var(--adv); }
+    .pasos { list-style: none; margin: 14px 0 0; padding: 0; }
+    .pasos li { display: flex; gap: 10px; align-items: flex-start; padding: 9px 0; border-bottom: 1px solid #EEF2F6; font-size: 15px; }
+    .pasos li:last-child { border-bottom: 0; }
+    .pasos .ico { flex: 0 0 26px; font-size: 20px; text-align: center; }
+    .pasos .txt strong { display: block; }
+    .pasos .txt span { font-size: 13px; color: var(--texto2); }
+    details { margin-top: 10px; font-size: 13px; color: var(--texto2); }
   </style>
 </head>
 <body>
@@ -71,6 +84,22 @@
   <main>
 
     <section class="tarjeta">
+      <h2>Estado de la conexión</h2>
+      <div id="semaforo" class="semaforo gris">⚪ Sin comprobar<small>Configure la URL y toque «PROBAR CONEXIÓN».</small></div>
+      <ul class="pasos">
+        <li id="paso1"><span class="ico">⚪</span><span class="txt"><strong>Internet</strong><span>—</span></span></li>
+        <li id="paso2"><span class="ico">⚪</span><span class="txt"><strong>Página del puente abierta</strong><span>—</span></span></li>
+        <li id="paso3"><span class="ico">⚪</span><span class="txt"><strong>El puente respondió</strong><span>—</span></span></li>
+        <li id="paso4"><span class="ico">⚪</span><span class="txt"><strong>Cuenta de Alpina verificada</strong><span>—</span></span></li>
+        <li id="paso5"><span class="ico">⚪</span><span class="txt"><strong>Fila guardada en la hoja</strong><span>—</span></span></li>
+      </ul>
+      <button id="btnProbarFondo" type="button" class="grande">PROBAR CONEXIÓN</button>
+      <button id="btnProbarPestana" type="button" class="sec">Probar con pestaña</button>
+      <p class="nota">Puente: <strong id="estadoPuente">desconectado</strong></p>
+      <details><summary>Detalle técnico</summary><pre id="registroPuente">—</pre></details>
+    </section>
+
+    <section class="tarjeta">
       <h2>1. Configuración</h2>
       <label>URL del puente de Apps Script (termina en /exec)
         <input id="cfgUrl" type="url" autocomplete="off" placeholder="https://script.google.com/a/macros/alpina.com/s/.../exec">
@@ -80,10 +109,6 @@
       </label>
       <button id="btnGuardarCfg" type="button">Guardar configuración</button>
 
-      <p class="nota">Puente: <strong id="estadoPuente">desconectado</strong></p>
-      <button id="btnConectarFondo" type="button" class="sec">Conectar en segundo plano</button>
-      <button id="btnConectarVentana" type="button" class="sec">Conectar con pestaña</button>
-      <button id="btnProbar" type="button" class="sec">Probar conexión</button>
     </section>
 
     <section class="tarjeta">
@@ -132,8 +157,7 @@
     <section class="tarjeta">
       <h2>Diagnóstico</h2>
       <pre id="diag">Cargando…</pre>
-      <h2 style="margin-top:14px">Registro del puente</h2>
-      <pre id="registroPuente">—</pre>
+
     </section>
 
   </main>
@@ -151,7 +175,7 @@
   <script>
   'use strict';
 
-  const VERSION_APP = 'prueba-2.1-diagnostico';
+  const VERSION_APP = 'prueba-2.2-visual';
   const MENSAJE_NO_ENCONTRADO = 'Validar el material, no está en la base de datos.';
   const LS = {
     url: 'ciga_url_puente', usuario: 'ciga_usuario',
@@ -292,7 +316,7 @@
     localStorage.setItem(LS.url, url);
     localStorage.setItem(LS.usuario, $('cfgUsuario').value.trim());
     aviso('Configuración guardada en este celular.');
-    conectarPuente('fondo');
+    probarConexion('fondo');
   });
 
   // ==========================================================
@@ -343,6 +367,7 @@
       puente.origen = evento.origin;
       puente.listo = true;
       registrar('✔ Puente enlazado (' + puente.modo + '). Consultando la cuenta…');
+      eventoPrueba('listo');
       clearTimeout(esperaConexion);
       try { puente.ventana.postMessage({ tipo: 'CIGA_HOLA' }, puente.origen); } catch (e) { /* sin acción */ }
       mostrarEstadoPuente('conectado (' + puente.modo + ')');
@@ -351,6 +376,7 @@
         .then(r => {
           puente.cuenta = r.cuenta || '';
           registrar('✔ Servidor respondió. Cuenta: ' + puente.cuenta);
+          eventoPrueba('cuenta', puente.cuenta);
           mostrarEstadoPuente('conectado (' + puente.modo + ') · ' + puente.cuenta);
           diagnostico();
           sincronizar();
@@ -358,6 +384,7 @@
         .catch(err => {
           mostrarEstadoPuente('conectado, pero el servidor respondió: ' + err.message);
           registrar('✖ El servidor respondió con error: ' + err.message);
+          eventoPrueba('cuentaError', err.message);
         });
       return;
     }
@@ -409,6 +436,7 @@
     if (modo === 'pestana') {
       registrar('Abriendo el puente en otra pestaña…');
       pestanaPuente = window.open(c.url, 'ciga_puente');
+      eventoPrueba(pestanaPuente ? 'abierto' : 'bloqueado');
       if (!pestanaPuente) {
         mostrarEstadoPuente('el navegador bloqueó la pestaña');
         return aviso('Permita las ventanas emergentes para este sitio e intente de nuevo.');
@@ -420,7 +448,10 @@
       marcoPuente.title = 'Puente CIGA';
       marcoPuente.style.cssText = 'position:absolute;width:1px;height:1px;border:0;opacity:0;left:-9999px;';
       registrar('Abriendo el puente en segundo plano…');
-      marcoPuente.addEventListener('load', () => registrar('El marco del puente terminó de cargar (falta el aviso CIGA_LISTO).'));
+      marcoPuente.addEventListener('load', () => {
+        registrar('El marco del puente terminó de cargar (falta el aviso CIGA_LISTO).');
+        eventoPrueba('abierto');
+      });
       document.body.appendChild(marcoPuente);
     }
 
@@ -429,6 +460,7 @@
       if (puente.listo) return;
       mostrarEstadoPuente('no conectó en ' + puente.modo);
       registrar('✖ En 20 s no llegó el aviso CIGA_LISTO del puente (' + puente.modo + ').');
+      eventoPrueba('sinRespuesta');
       msgSync(modo === 'pestana'
         ? 'El puente no respondió. Revise que la pestaña del puente cargó y que la cuenta es de Alpina.'
         : 'El puente en segundo plano no conectó. Pruebe «Conectar con pestaña».');
@@ -436,19 +468,129 @@
     }, 20000);
   }
 
-  $('btnConectarFondo').addEventListener('click', () => conectarPuente('fondo'));
-  $('btnConectarVentana').addEventListener('click', () => conectarPuente('pestana'));
+  // ==========================================================
+  // PRUEBA VISUAL DE CONEXIÓN (semáforo + pasos)
+  // ==========================================================
 
-  $('btnProbar').addEventListener('click', async () => {
-    const inicio = performance.now();
-    try {
-      const r = await llamarPuente('CIGA_ESTADO', {}, 20000);
-      const ms = Math.round(performance.now() - inicio);
-      aviso('Servidor OK · cuenta: ' + r.cuenta + ' · ' + ms + ' ms');
-    } catch (err) {
-      aviso('Sin respuesta: ' + err.message);
+  const ICONOS = { espera: '⏳', ok: '✅', error: '❌', nada: '⚪' };
+  let prueba = null;
+
+  function paso(n, estadoPaso, texto) {
+    const li = $('paso' + n);
+    li.querySelector('.ico').textContent = ICONOS[estadoPaso];
+    li.querySelector('.txt span').textContent = texto || '—';
+  }
+
+  function semaforo(color, titulo, detalle) {
+    const s = $('semaforo');
+    s.className = 'semaforo ' + color;
+    s.textContent = titulo;
+    const pequeno = document.createElement('small');
+    pequeno.textContent = detalle || '';
+    s.appendChild(pequeno);
+  }
+
+  function terminarPrueba(color, titulo, detalle) {
+    semaforo(color, titulo, detalle);
+    if (prueba) prueba.terminado = true;
+  }
+
+  function probarConexion(modo) {
+    for (let i = 1; i <= 5; i++) paso(i, 'nada', '—');
+    prueba = { modo: modo, terminado: false, listo: false };
+
+    if (!config().url) {
+      terminarPrueba('rojo', '❌ Falta la URL del puente', 'Pegue la URL /exec en Configuración y toque «Guardar configuración».');
+      return;
     }
-  });
+    if (!navigator.onLine) {
+      paso(1, 'error', 'El celular no tiene internet.');
+      terminarPrueba('rojo', '❌ Sin internet', 'Conéctese a WiFi o datos y vuelva a probar. Las capturas se siguen guardando en el celular.');
+      return;
+    }
+
+    paso(1, 'ok', 'El celular tiene internet.');
+    paso(2, 'espera', modo === 'pestana' ? 'Abriendo otra pestaña…' : 'Abriendo dentro de la app…');
+    semaforo('gris', '⏳ Comprobando…', 'Espere hasta 20 segundos.');
+    conectarPuente(modo);
+  }
+
+  function eventoPrueba(evento, dato) {
+    if (!prueba || prueba.terminado) return;
+    const enPestana = prueba.modo === 'pestana';
+
+    switch (evento) {
+      case 'abierto':
+        paso(2, 'ok', enPestana ? 'Se abrió la pestaña del puente.' : 'El navegador abrió la página del puente.');
+        if (!prueba.listo) paso(3, 'espera', 'Esperando respuesta del puente…');
+        break;
+
+      case 'bloqueado':
+        paso(2, 'error', 'Chrome bloqueó la pestaña nueva.');
+        terminarPrueba('rojo', '❌ Chrome bloqueó la pestaña',
+          'Toque el aviso de Chrome de ventanas emergentes bloqueadas, elija «Permitir siempre» y vuelva a probar.');
+        break;
+
+      case 'listo':
+        prueba.listo = true;
+        paso(2, 'ok', enPestana ? 'Se abrió la pestaña del puente.' : 'El navegador abrió la página del puente.');
+        paso(3, 'ok', 'El puente respondió a la app.');
+        paso(4, 'espera', 'Verificando la cuenta de Google…');
+        break;
+
+      case 'cuenta':
+        paso(4, 'ok', 'Cuenta: ' + dato);
+        paso(5, 'espera', 'Guardando una fila de prueba…');
+        guardarFilaPrueba();
+        break;
+
+      case 'cuentaError':
+        paso(4, 'error', dato);
+        terminarPrueba('rojo', '❌ Cuenta no autorizada',
+          'El puente respondió, pero la cuenta no es de Alpina o no tiene permiso. Detalle: ' + dato);
+        break;
+
+      case 'sinRespuesta':
+        paso(3, 'error', 'El puente no respondió en 20 segundos.');
+        if (enPestana) {
+          terminarPrueba('rojo', '❌ No conecta',
+            'Vaya a la pestaña del puente. Si muestra una pantalla de Google para iniciar sesión, inicie con su cuenta de Alpina y vuelva a probar. Si muestra la tarjeta de CIGA, envíe una captura de esa tarjeta.');
+        } else {
+          terminarPrueba('amarillo', '⚠ No conectó dentro de la app',
+            'Toque «Probar con pestaña». Si tampoco conecta, revise la pestaña que se abre.');
+        }
+        break;
+    }
+  }
+
+  async function guardarFilaPrueba() {
+    try {
+      const r = await llamarPuente('CIGA_CAPTURAS', {
+        capturas: [{
+          id: crypto.randomUUID(),
+          codigo: 'PRUEBA-CONEXION',
+          material: '',
+          descripcion: 'Prueba de conexión desde el celular',
+          encontrado: false,
+          cantidad: 1,
+          fechaCelular: new Date().toISOString(),
+          usuario: config().usuario,
+          dispositivo: idDispositivo() + ' · ' + VERSION_APP,
+          intento: 1
+        }]
+      }, 45000);
+      if (!r || !r.ok || !(r.confirmados || []).length) throw new Error('el servidor no confirmó la fila');
+      paso(5, 'ok', 'Revise la hoja: código PRUEBA-CONEXION.');
+      terminarPrueba('verde', '✅ CONECTADO', 'La app guarda en la hoja de Alpina. Ya puede capturar y sincronizar.');
+    } catch (err) {
+      paso(5, 'error', err.message);
+      terminarPrueba('rojo', '❌ Conecta, pero no guarda',
+        'El puente respondió pero no pudo escribir en la hoja. Detalle: ' + err.message);
+    }
+  }
+
+  $('btnProbarFondo').addEventListener('click', () => probarConexion('fondo'));
+  $('btnProbarPestana').addEventListener('click', () => probarConexion('pestana'));
 
   // ==========================================================
   // PREPARACIÓN: descargar materiales al celular
@@ -833,9 +975,9 @@
 
     await refrescar();
     setTimeout(diagnostico, 1500);
-    $('codigo').focus();
+    window.scrollTo(0, 0);
     // Al abrir con internet, conecta el puente; al recibir CIGA_LISTO sincroniza solo.
-    if (config().url) conectarPuente('fondo');
+    if (config().url) probarConexion('fondo');
   }
 
   // Al volver la conexión: si el puente sigue vivo se sincroniza; si no, se reconecta.
